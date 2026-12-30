@@ -161,6 +161,7 @@
     var layer = el('div', 'kpm-layer')
     var backdrop = el('div', 'kpm-backdrop')
     backdrop.addEventListener('mousedown', function (e) {
+      if (e.target !== backdrop) return
       e.preventDefault()
       closeMenu()
     })
@@ -246,6 +247,7 @@
     var layer = el('div', 'kpm-layer')
     var backdrop = el('div', 'kpm-dialog-backdrop')
     backdrop.addEventListener('mousedown', function (e) {
+      if (e.target !== backdrop) return
       e.preventDefault()
       closeDialog()
     })
@@ -302,14 +304,14 @@
   function doRestart() {
     var b = bridge()
     if (!b) return
-    try { b.powerMenu('restart') } catch (e) {}
+    try { b.powerMenu('restart') } catch (e) { console.error('[kimi-power-menu] restart failed', e) }
     toast('正在重启 Kimi Code…', 4000)
   }
 
   function doQuit() {
     var b = bridge()
     if (!b) return
-    try { b.powerMenu('quit') } catch (e) {}
+    try { b.powerMenu('quit') } catch (e) { console.error('[kimi-power-menu] quit failed', e) }
     toast('正在关闭 Kimi Code…', 4000)
   }
 

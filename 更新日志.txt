@@ -46,3 +46,15 @@ v1.0.0 —— 初版发布
   - 无头 Chrome 对真实会话页验证：按钮出现在 .side-footer 且在设置按钮之前；菜单三项、
     浏览器环境重启/关闭置灰；确认框取消/确认分别不调用/调用 restart；关闭调用 quit；
     Esc 关闭；刷新触发页面导航且刷新后按钮仍在；无页面报错。
+
+v1.0.1 —— 修复点「重启 / 关闭」没反应（确认框按钮的 mousedown 被 backdrop 吞掉）
+- 现象：点「重启 Kimi Code」能弹出确认框，但点「重启」后应用无任何反应（不重启、
+  不退出、主进程也收不到 IPC）。
+- 原因：确认框按钮位于 .kpm-dialog-backdrop 内部，点击按钮时 mousedown 冒泡到
+  backdrop，backdrop 的 mousedown 监听直接 closeDialog() 把整个对话框（含按钮）
+  从 Shadow DOM 移除，按钮收不到 click，doRestart() / doQuit() 从未执行。
+  v1.0.0 的无头测试用程序化 .click() 触发，绕过了 mousedown，所以没发现。
+- 修复：菜单与确认框的 backdrop 仅在 e.target === backdrop（点在空白处）时才关闭，
+  点按钮不再误关对话框。
+- 测试：test/headless.mjs 的取消 / 重启按钮改为真实鼠标点击（page.mouse.click 坐标），
+  验证取消不调用、重启调用 restart、关闭调用 quit，全部通过。
