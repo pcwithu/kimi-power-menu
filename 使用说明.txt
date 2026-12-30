@@ -1,0 +1,176 @@
+Kimi Code 电源菜单插件 使用说明
+================================
+
+仓库/压缩包里有以下文件：
+  install.mjs           安装脚本：写入 boot.js 标记块 + 给 app.asar 打主进程补丁
+  restore.mjs           还原脚本：移除补丁（或从备份还原原版）
+  status.mjs            状态检查：打印 boot.js 与 app.asar 的补丁状态
+  src/power-menu.js     渲染层补丁本体（安装脚本读取它写入 boot.js）
+  README.md             项目简介与快速上手
+  使用说明.txt          本文件
+  给AI的安装说明.md     给 AI 助手的安装指引
+  更新日志.txt          全部版本迭代记录
+  LICENSE               MIT 许可
+
+全部是本地脚本，不联网、不收集任何数据、不装插件、不占后台进程、不花模型 token；
+安装时自动备份原版，可一键还原。
+
+
+一、这个插件解决什么问题
+------------------------
+Kimi Code 桌面版退出/重启只能翻右下角托盘菜单，页面卡住时也没有一键刷新入口。
+本插件在侧边栏左下角（设置齿轮左侧）加一个电源按钮，点开有三个操作：
+
+   - 刷新页面：重新加载当前界面，适合页面卡住、补丁刚装好想立刻生效时使用。
+   - 重启 Kimi Code：弹出确认框，确认后重启整个应用（会中断正在进行的任务）。
+   - 关闭 Kimi Code：等同托盘「退出」；如果有任务在跑，Kimi 会弹出自己的退出确认框。
+
+按钮外观与 Kimi 自带的图标按钮一致，自动适配浅色/深色主题。
+
+
+二、安装
+--------
+1. 完全退出 Kimi Code：右下角托盘图标右键退出，并确认任务管理器里没有
+   Kimi Code 进程（重启电脑也可以）。
+2. 打开终端，进入本文件夹，运行：
+
+      node install.mjs
+
+   看到 "ok": true 和 "asarStateAfter": "patched" 即成功。
+   脚本写入前会先做语法校验，校验不通过不会改动任何文件。
+   只想看看会改什么、不实际写入，可以运行：
+
+      node install.mjs --dry-run
+
+3. 重新启动 Kimi Code，侧边栏左下角设置齿轮左侧应出现一个电源图标。
+   点击它，弹出「刷新页面 / 重启 Kimi Code / 关闭 Kimi Code」菜单。
+
+安装脚本会自动查找 Kimi Code 安装目录（依次尝试 D:\Agents\Kimi Code、
+C:\Agents\Kimi Code、D:\Kimi Code、C:\Kimi Code、E:\Kimi Code、F:\Kimi Code、
+%LOCALAPPDATA%\Programs\Kimi Code、Program Files\Kimi Code）。
+
+如果提示找不到目录或文件，先找到有 Kimi Code.exe 的安装目录，设置环境变量：
+
+   cmd：
+      set KIMI_DESKTOP_DIST=C:\你的路径\Kimi Code\resources\desktop-dist
+      set KIMI_POWER_ASAR=C:\你的路径\Kimi Code\resources\app.asar
+      node install.mjs
+
+   PowerShell：
+      $env:KIMI_DESKTOP_DIST='C:\你的路径\Kimi Code\resources\desktop-dist'
+      $env:KIMI_POWER_ASAR='C:\你的路径\Kimi Code\resources\app.asar'
+      node install.mjs
+
+原版文件自动备份到：
+   %USERPROFILE%\.kimi-code\kimi-power-menu-backup\
+   （boot.js、boot.json、app.asar、app.asar.json）
+
+
+三、使用
+--------
+点击侧边栏左下角的电源按钮：
+
+   刷新页面       重新加载界面，立即生效，不影响后台任务。
+   重启 Kimi Code 先弹确认框「重启会中断正在进行的任务，确定要重启吗？」，
+                  点「重启」才执行，点「取消」或按 Esc / 点空白处取消。
+   关闭 Kimi Code 直接退出；有任务在跑时由 Kimi 自己弹退出确认框。
+
+   - Esc 或点击空白处关闭菜单。
+   - 菜单自动避开窗口边缘：按钮靠近底部时向上弹出，空间不够时向下弹出。
+
+为什么有时「重启 / 关闭」是灰色的？
+   - 只有 Kimi Code 桌面版才有主进程桥接（window.kimiDesktop.powerMenu）。
+     在普通浏览器里打开 Kimi Code 页面时没有这个桥接，这两项会自动置灰并提示
+     「仅 Kimi Code 桌面版支持」，刷新页面仍可正常使用。
+   - 桌面版里如果装完还没完全重启过（app.asar 补丁未加载），也会是灰色；
+     完全退出（含托盘）后重新打开即可。
+
+脚本接口（调试用）：
+   window.__kimiPowerMenu.version        版本号
+   window.__kimiPowerMenu.open()         打开菜单
+   window.__kimiPowerMenu.close()        关闭菜单/确认框
+   window.__kimiPowerMenu.toast(text)    显示提示条
+
+
+四、检查状态
+------------
+在本文件夹运行：
+
+      node status.mjs
+
+输出中：
+   bootPatched: true        boot.js 已含本补丁标记块
+   asarState: "patched"     app.asar 已含主进程补丁（original=未打，partial=只打了一半）
+   backups.boot / asar      备份是否存在
+
+
+五、还原
+--------
+在本文件夹运行：
+
+      node restore.mjs
+
+   - 移除 boot.js 里本补丁的标记块，不影响其它补丁（kimi-smooth-stream、
+     kimi-usage-patch 等）。
+   - 反向还原 app.asar 里的两处插入串，保持文件有效（追加式重建，文件体积
+     可能比原版略大，属正常现象）。
+   - 想还原到首次安装前的完整原版（boot.js 和 app.asar 都覆盖），运行：
+
+      node restore.mjs --from-backup
+
+     注意：这会覆盖整个 boot.js，之后装过的其它 boot.js 补丁也会一起被还原掉。
+
+
+六、与其它补丁共存
+------------------
+   - boot.js：本补丁只读写自己的一对标记块
+     /*==kimi-power-menu:start==*/ … /*==kimi-power-menu:end==*/，
+     追加在文件末尾；可以和 kimi-smooth-stream、kimi-usage-patch 同时使用。
+     重复运行 node install.mjs 是幂等的。
+   - app.asar：本补丁只改 out/preload.cjs 和 out/lifecycle-*.cjs 两个文件，
+     采用「追加式重建」：改动后的文件追加到数据区末尾，只更新这两个文件的
+     offset/size/integrity，其余文件字节和偏移完全不变。
+     正在运行的 Kimi Code 仍按旧 header 读旧数据，安装不会影响当前会话。
+     其它同样按当前 asar 内容扫描重建的补丁可以叠加，互不干扰。
+
+
+七、常见问题
+------------
+问：装完后没看到电源按钮？
+答：boot.js 部分需要刷新页面或重启后生效；app.asar 部分必须完全退出 Kimi Code
+    （含托盘）再启动。确认完全退出后重启一次；再看 node status.mjs 是否两项都正常。
+
+问：按钮在，但「重启 / 关闭」是灰的？
+答：说明渲染层加载了补丁，但主进程的 app.asar 补丁还没生效（没完全退出重启，
+    或 app.asar 被 Kimi 更新覆盖了）。完全退出（含托盘）再启动；仍然灰色就重新
+    运行 node install.mjs。
+
+问：点「重启」没反应 / 应用没重启？
+答：重启走的是 Kimi 内置重启逻辑（app.relaunch + app.quit）。如果点完提示条出现
+    但应用没重启，先检查 Kimi Code 是否被外部启动器接管；可以改用托盘退出再手动
+    打开。若应用有任务在跑，重启会先中断任务。
+
+问：点「关闭」后窗口消失了但托盘还在？
+答：关闭走的是 app.quit()，等同托盘「退出」。如果窗口隐藏到托盘，是 Kimi 的
+    窗口关闭行为（点窗口 × 只是隐藏）；本菜单调用的是真正退出。
+
+问：Kimi Code 更新后插件失效？
+答：自动更新会覆盖 boot.js 和 app.asar，更新后重新运行 node install.mjs 即可。
+    如果提示不兼容（找不到锚点），说明 Kimi 改了相关代码，等补丁适配后再装。
+
+问：安装提示「未找到可识别的 preload / 生命周期代码」？
+答：当前 Kimi Code 版本与补丁不兼容，脚本不会改动任何文件。请把 Kimi Code 版本号
+    反馈给作者。
+
+问：安装时提示写入失败？
+答：请完全退出 Kimi Code（含托盘）后重试；如果 Kimi Code 装在 C:\Program Files
+    下，需要用管理员权限打开终端。
+
+
+八、注意事项
+------------
+   - 只在 Windows + 当前版本 Kimi Code 上测试过；其他版本可能不兼容。
+   - 补丁修改的是 Kimi Code 安装目录下的 boot.js 和 app.asar，请自行评估风险；
+     用 restore.mjs 可随时还原。
+   - 备份在 %USERPROFILE%\.kimi-code\kimi-power-menu-backup\，不要删除。
+   - 本地开发用的测试脚本（含本机路径与会话 ID）不随仓库发布。

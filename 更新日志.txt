@@ -1,0 +1,48 @@
+Kimi Code 电源菜单插件 更新日志
+================================
+项目只有一个工具：kimi-power-menu（在 Kimi Code 侧边栏加电源菜单）。
+安装时向 resources/desktop-dist/boot.js 追加带标记块的脚本，并给
+resources/app.asar 打两处主进程小补丁。不联网、不收集数据、不装插件、不占后台进程。
+
+版本号规则：补丁版本与分发包版本一致；"分发包"指打给朋友用的压缩包。
+
+
+【kimi-power-menu】
+-------------------
+v1.0.0 —— 初版发布
+- 功能：在 Kimi Code 侧边栏左下角（设置齿轮左侧）插入电源按钮，点击弹出菜单：
+  1) 刷新页面：location.reload()，立即重新加载界面；
+  2) 重启 Kimi Code：先弹确认框「重启会中断正在进行的任务，确定要重启吗？」，
+     确认后调用主进程重启（等同内置 restart-app：跳过退出确认 → app.relaunch() → app.quit()）；
+  3) 关闭 Kimi Code：调用 app.quit()，等同托盘「退出」；忙碌会话仍弹 Kimi 自带确认框。
+- 实现（渲染层）：src/power-menu.js，ES5 IIFE，无依赖。
+  - MutationObserver（rAF 节流）监听页面，在 .side-footer 的 .side-footer-settings 前
+    插入 26x26 图标按钮（复用 Kimi CSS 变量 --icon-button-sm / --p-ic-md / --color-hover /
+    --color-accent / --color-text-faint，带 fallback）；
+  - 菜单与确认框渲染在 Shadow DOM（宿主 #kimi-power-menu-layer），样式用
+    --color-menu-bg / --color-line / --shadow-menu / --radius-lg 并带系统色 fallback；
+  - 菜单按按钮位置自动向上/向下弹出并 clamp 在视口内；Esc、点空白处关闭；
+  - 没有 window.kimiDesktop.powerMenu 时（浏览器或主进程补丁未生效），重启/关闭置灰并
+    提示「仅 Kimi Code 桌面版支持」；
+  - 操作后底部显示提示条（「正在重启 Kimi Code…」/「正在关闭 Kimi Code…」）；
+  - 暴露 window.__kimiPowerMenu = { version, open, close, toast, _state }。
+- 实现（主进程，app.asar）：
+  - out/preload.cjs：在 window.kimiDesktop 暴露对象里加入
+    powerMenu:t=>{e.ipcRenderer.send(`kimi:power-menu`,t)}；
+  - out/lifecycle-*.cjs：追加
+    ipcMain.on(`kimi:power-menu`,(e,t)=>{ 仅接受主窗口 webContents; restart → 内置重启; quit → app.quit() })；
+  - 修改采用「追加式重建」：改动文件的新内容追加到 asar 数据区末尾，只更新 header 中
+    这两个文件的 offset/size/integrity，其余文件字节与 offset 完全不变，安装时不打断
+    正在运行的 Kimi Code（运行中的进程按内存旧 header 读旧数据，重启后生效）。
+  - 写入前对改后的两个 .cjs 做 node --check 语法校验；找不到锚点时不改动任何文件。
+- 脚本：
+  - install.mjs：boot.js 标记块 + app.asar 补丁，支持 --dry-run；自动备份原版到
+    %USERPROFILE%\.kimi-code\kimi-power-menu-backup\（boot.js / app.asar 及元数据）；
+  - restore.mjs：移除 boot.js 标记块并反向还原 app.asar 补丁；--from-backup 还原完整原版；
+  - status.mjs：打印 boot.js / app.asar 补丁状态与备份情况。
+- 测试：
+  - test/patch.test.mjs（node:test）：boot.js 应用/还原/幂等；真实 app.asar 头往返一致；
+    original → patched → restored 状态机与两文件插入/移除；备份助手。
+  - 无头 Chrome 对真实会话页验证：按钮出现在 .side-footer 且在设置按钮之前；菜单三项、
+    浏览器环境重启/关闭置灰；确认框取消/确认分别不调用/调用 restart；关闭调用 quit；
+    Esc 关闭；刷新触发页面导航且刷新后按钮仍在；无页面报错。
