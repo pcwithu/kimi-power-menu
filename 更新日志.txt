@@ -47,6 +47,22 @@ v1.0.0 —— 初版发布
     浏览器环境重启/关闭置灰；确认框取消/确认分别不调用/调用 restart；关闭调用 quit；
     Esc 关闭；刷新触发页面导航且刷新后按钮仍在；无页面报错。
 
+v1.1.1 —— 修复 1.9.0 下「重启」只弹提示、应用不重启
+- 现象：点「重启 Kimi Code」后界面显示"正在重启 Kimi Code..."，但应用既不退出也不重启。
+- 原因一：v1.1.0 用 app.relaunch() + app.quit() 实现重启，而 1.9.0 的 before-quit 里有
+  preventDefault()（条件不满足时拦截退出），quit 被吃掉，relaunch 留在队列里。
+- 原因二：preload 插入代码直接写 ipcRenderer.send，但 1.9.0 的 preload 用模块别名访问
+  electron（e.ipcRenderer.invoke），裸标识符抛 ReferenceError 且被渲染层 catch 吞掉，
+  界面照常显示"正在重启"，主进程根本收不到 IPC。日志可见：
+  [kimi-power-menu] restart failed Error: ipcRenderer is not defined (boot.js:2238)。
+- 修复：重启改为复用内置 restart-app 的整条链（从 lifecycle 文本提取
+  case `restart-app`:(...);return，1.9.0 是 a.kr(),t.wt(),s.app.quit()）；
+  preload 侧从文本推断 electron 别名（*.ipcRenderer）再拼插入代码。
+- 验证：纯原版 asar 内存往返 original→patched→original，preload/lifecycle 文本一致；
+  真实安装后点重启，日志 quitting → 316 ms 后新 PID [launch]，走完
+  app-ready→window-created→server-ready→ui-usable，旧 ipcRenderer 报错消失。
+
+
 v1.1.0 —— 适配 Kimi Code 1.9.0（asar 重新打包，锚点全部失效）
 - 背景：1.9.0 于 2026-12-30 更新，app.asar 从 28.2 MB 变为 29.5 MB，打包变量名全部变化，
   原锚点（ko=、o.ipcMain、i.Yr、i.qr/n.v）一个都匹配不上，安装器安全拒绝（asarState=unknown）。

@@ -6,7 +6,7 @@
   'use strict'
   if (window.__kimiPowerMenu) return
 
-  var VERSION = '1.1.0'
+  var VERSION = '1.1.1'
   var BTN_ID = 'kimi-power-menu-btn'
   var LAYER_ID = 'kimi-power-menu-layer'
   var TOAST_ID = 'kimi-power-menu-toast'

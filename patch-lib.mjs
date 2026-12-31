@@ -11,16 +11,28 @@ export const DEFAULT_DESKTOP_DIST = 'D:/Agents/Kimi Code/resources/desktop-dist'
 export const DEFAULT_ASAR = 'D:/Agents/Kimi Code/resources/app.asar';
 
 const PRELOAD_RE = /([A-Za-z_$][\w$]*)=\{sessionLinksSupported:process\.argv\.includes\(`--kimi-session-links`\),/;
-const PRELOAD_INSERT = 'powerMenu:t=>{ipcRenderer.send(`kimi:power-menu`,t)},';
+const PRELOAD_INSERT_RE = /powerMenu:t=>\{(?:[A-Za-z_$][\w$]*\.)?ipcRenderer\.send\(`kimi:power-menu`,[^)]*\)\},/;
+
+function electronVarFor(text) {
+  const m = text.match(/([A-Za-z_$][\w$]*)\.ipcRenderer\.(?:invoke|send)\(/);
+  return m ? m[1] : null;
+}
 const LIFECYCLE_RE = /([A-Za-z_$][\w$]*)\.ipcMain\.on\([\w$.]*\.hideWindow,t=>\{[\s\S]*?hide-window`[\s\S]*?\}\),/;
-const LIFECYCLE_INSERT_RE = /[A-Za-z_$][\w$]*\.ipcMain\.on\(`kimi:power-menu`,\(e,t\)=>\{[\s\S]*?\}\),/;
+const LIFECYCLE_INSERT_RE = /[A-Za-z_$][\w$]*\.ipcMain\.on\(`kimi:power-menu`,\([^)]*\)=>\{[\s\S]*?\}\),/;
 const POWER_CHANNEL = 'kimi:power-menu';
+
+function restartChainFor(text) {
+  const m = text.match(/case\s*`restart-app`\s*:\s*([\s\S]*?);\s*return/);
+  return m ? m[1].trim() : null;
+}
 
 function lifecycleInsertFor(text) {
   const m = text.match(LIFECYCLE_RE);
   if (!m) return null;
   const mod = m[1];
-  return `${mod}.ipcMain.on(\`kimi:power-menu\`,(e,t)=>{if(!${mod}.BrowserWindow.fromWebContents(e.sender))return;t===\`restart\`?(${mod}.app.relaunch(),${mod}.app.quit()):t===\`quit\`&&${mod}.app.quit()}),`;
+  const chain = restartChainFor(text);
+  if (!chain) return null;
+  return `${mod}.ipcMain.on(\`kimi:power-menu\`,(ev,act)=>{if(!${mod}.BrowserWindow.fromWebContents(ev.sender))return;act===\`restart\`?(${chain}):act===\`quit\`&&${mod}.app.quit()}),`;
 }
 
 export function sha256hex(buf) {
@@ -189,7 +201,7 @@ function scanTargets(buf) {
     if (!e || e.files || e.unpacked || e.offset === undefined || !/\.cjs$/.test(name)) continue;
     const start = info.base + Number(e.offset);
     const text = buf.subarray(start, start + Number(e.size)).toString('utf8');
-    if (PRELOAD_RE.test(text) || text.includes(PRELOAD_INSERT)) {
+    if (PRELOAD_RE.test(text) || PRELOAD_INSERT_RE.test(text)) {
       res.preload = { path: 'out/' + name, text, patched: text.includes(POWER_CHANNEL) };
     }
     if (LIFECYCLE_RE.test(text) || LIFECYCLE_INSERT_RE.test(text)) {
@@ -230,12 +242,17 @@ export function applyAsarPatch(buf) {
   if (st.state !== 'original') {
     throw new Error('未找到可识别的 preload / 生命周期代码，当前 Kimi Code 版本可能不兼容（state=' + st.state + '），未做任何修改');
   }
+  const elVar = electronVarFor(st.targets.preload.text);
+  if (!elVar) {
+    throw new Error('未找到 preload 里的 electron 模块别名（*.ipcRenderer），当前 Kimi Code 版本可能不兼容，未做任何修改');
+  }
+  const preInsert = `powerMenu:t=>{${elVar}.ipcRenderer.send(\`kimi:power-menu\`,t)},`;
   const lifeInsert = lifecycleInsertFor(st.targets.lifecycle.text);
   if (!lifeInsert) {
     throw new Error('未找到可识别的生命周期锚点（hideWindow / hide-window），当前 Kimi Code 版本可能不兼容，未做任何修改');
   }
   const edits = new Map();
-  edits.set(st.targets.preload.path, st.targets.preload.text.replace(PRELOAD_RE, (m) => m.replace('={', '={' + PRELOAD_INSERT)));
+  edits.set(st.targets.preload.path, st.targets.preload.text.replace(PRELOAD_RE, (m) => m.replace('={', '={' + preInsert)));
   edits.set(st.targets.lifecycle.path, st.targets.lifecycle.text.replace(LIFECYCLE_RE, (m) => m + lifeInsert));
   for (const [p, text] of edits) syntaxCheck(path.basename(p), text);
   return { buf: rebuildAsarWithEdits(buf, edits), changed: true, files: [...edits.keys()] };
@@ -249,7 +266,7 @@ export function restoreAsarPatch(buf) {
   }
   const edits = new Map();
   if (st.targets.preload && st.targets.preload.patched) {
-    edits.set(st.targets.preload.path, st.targets.preload.text.replace(PRELOAD_INSERT, ''));
+    edits.set(st.targets.preload.path, st.targets.preload.text.replace(PRELOAD_INSERT_RE, ''));
   }
   if (st.targets.lifecycle && st.targets.lifecycle.patched) {
     edits.set(st.targets.lifecycle.path, st.targets.lifecycle.text.replace(LIFECYCLE_INSERT_RE, ''));
