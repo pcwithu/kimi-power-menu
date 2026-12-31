@@ -47,6 +47,24 @@ v1.0.0 —— 初版发布
     浏览器环境重启/关闭置灰；确认框取消/确认分别不调用/调用 restart；关闭调用 quit；
     Esc 关闭；刷新触发页面导航且刷新后按钮仍在；无页面报错。
 
+v1.1.0 —— 适配 Kimi Code 1.9.0（asar 重新打包，锚点全部失效）
+- 背景：1.9.0 于 2026-12-30 更新，app.asar 从 28.2 MB 变为 29.5 MB，打包变量名全部变化，
+  原锚点（ko=、o.ipcMain、i.Yr、i.qr/n.v）一个都匹配不上，安装器安全拒绝（asarState=unknown）。
+- 适配：锚点改为稳定字符串正则，运行时推断模块别名：
+  - preload：抓 sessionLinksSupported:process.argv.includes('--kimi-session-links') 前的对象名，
+    插入 powerMenu:t=>{ipcRenderer.send('kimi:power-menu',t)}；
+  - lifecycle：抓 hideWindow 枚举 + channel:'hide-window'，重启改走 app.relaunch() + app.quit()，
+    不再依赖内部 qr()/v()（打包名会变）。
+- 修复：scanTargets 判定 lifecycle 时原来用 text.includes('kimi:power-menu')，打完补丁的
+  preload 也含该串，会被误判成 lifecycle 目标并覆盖真目标，导致 restore 两个 edits 写同一文件、
+  还原后仍是 patched。改用 lifecycle 专属正则判定。
+- 修复：boot.js 安装器幂等漂移（比照 smooth-stream v2.1.1）。
+- 测试：status.mjs 对 1.9.0 返回 asarState=original、目标 out/preload.cjs 与
+  out/lifecycle-B1CXKRNJ.cjs；install.mjs --dry-run 显示 original→patched；内存往返
+  apply→restore 后状态回到 original、两个文件文本完全一致；真实安装后 asar 29,750,457 字节、
+  status 显示 patched。
+
+
 v1.0.1 —— 修复点「重启 / 关闭」没反应（确认框按钮的 mousedown 被 backdrop 吞掉）
 - 现象：点「重启 Kimi Code」能弹出确认框，但点「重启」后应用无任何反应（不重启、
   不退出、主进程也收不到 IPC）。
